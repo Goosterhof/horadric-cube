@@ -15,7 +15,7 @@ import type {
 } from '@/types/cube';
 
 import {fetchAspectCatalog, postIngest, ReliquaryError, resolveAspectId} from '@/services/api';
-import {clearToken, getToken, openAuthFlow, storeToken} from '@/services/auth';
+import {clearToken, getToken, storeToken} from '@/services/auth';
 import {captureAndOcr, currentHotkey, onHotkeyFired, rebindHotkey, setTrayState} from '@/services/cube';
 import {parseTooltip} from '@/services/parser';
 import {
@@ -262,10 +262,6 @@ async function manualClearQueue(): Promise<void> {
     state.queueLength = 0;
 }
 
-async function manualLaunchAuth(): Promise<void> {
-    await openAuthFlow(state.settings.backendUrl);
-}
-
 export function useCube() {
     onMounted(() => {
         void initialize();
@@ -292,6 +288,5 @@ export function useCube() {
         updateSettings,
         authenticate,
         deauthenticate,
-        launchAuthFlow: manualLaunchAuth,
     };
 }

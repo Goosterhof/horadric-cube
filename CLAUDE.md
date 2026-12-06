@@ -54,7 +54,7 @@ horadric-cube/
 │   ├── pages/
 │   │   ├── StatusPanel.vue ... Idle / capture button / catalog/queue counters
 │   │   ├── HistoryPanel.vue .. Rolling capture log with raw-OCR drawer
-│   │   ├── SettingsPanel.vue . Hotkey, region preset, backend URL, auth flow
+│   │   ├── SettingsPanel.vue . Hotkey, region preset, backend URL, token
 │   │   └── AboutPanel.vue .... Oath, links, version
 │   ├── composables/
 │   │   └── useCube.ts ........ Single reactive store, capture orchestration
@@ -63,7 +63,7 @@ horadric-cube/
 │   │   ├── api.ts ............ horadrim backend HTTP (catalog + ingest)
 │   │   ├── parser.ts ......... OCR text → IngestPayload (item vs aspect)
 │   │   ├── storage.ts ........ Tauri Store: settings + catalog + queue
-│   │   └── auth.ts ........... Token via Rust keyring + browser launch
+│   │   └── auth.ts ........... Token via Rust keyring
 │   └── types/cube.ts ......... IngestPayload, CubeSettings, REGION_PRESETS
 ├── uno.config.ts ............. Vault palette: hd-crimson, hd-ember, hd-void, hd-bone
 ├── vite.config.ts ............ Vue + UnoCSS plugins, @ alias
@@ -175,9 +175,8 @@ captures fail with a clear sidecar error.
 
 ## Known Limitations & Tech Debt
 
-- **OAuth round-trip is manual.** Browser flow opens, but the investor pastes
-  the resulting code into the Cube. v0.2 closes the loop with a custom
-  protocol (`horadric-cube://auth?code=…`) or a local HTTP listener.
+- **No sign-in flow.** The Cube has no browser sign-in: the curator mints a
+  token and it is pasted into Settings → The vault.
 - **Region presets are estimates.** Pixel-perfect regions need a
   drag-to-define UI — that's v0.2 work.
 - **Tray icon is one image, four tooltips.** Distinct icon variants ship in

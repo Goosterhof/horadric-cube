@@ -109,10 +109,8 @@ npm run tauri build
    these, captures will fail with a clear sidecar error in the History tab.
 2. **Run `tauri dev`** — the Cube launches hidden in the tray. Click the tray
    icon to surface the settings window.
-3. **Authenticate** — click "Open browser flow" in Settings → The vault. The
-   Horadrim's `/auth/redirect?cube=1` opens in your default browser. After
-   completing the Gatekeeper OAuth, paste the resulting bearer/exchange code
-   back into the Cube and seal it.
+3. **Authenticate** — ask the curator to mint a token, paste it into
+   Settings → The vault and seal it.
 4. **Pick your region preset** — the default is ultrawide 3440×1440. If your
    display is different, switch in Settings → Capture region.
 5. **Hover an item in Diablo 4** and press `Ctrl+Shift+H`. The tray icon
