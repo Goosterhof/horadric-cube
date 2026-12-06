@@ -3,8 +3,7 @@ import {useCube} from '@/composables/useCube';
 import {REGION_PRESETS} from '@/types/cube';
 import {ref, watch} from 'vue';
 
-const {state, updateSettings, authenticate, deauthenticate, launchAuthFlow, refreshCatalog, drainQueue, clearQueue} =
-    useCube();
+const {state, updateSettings, authenticate, deauthenticate, refreshCatalog, drainQueue, clearQueue} = useCube();
 
 const draftHotkey = ref(state.settings.hotkey);
 const draftBackend = ref(state.settings.backendUrl);
@@ -100,13 +99,10 @@ async function syncNow() {
         <div class="vault-card">
             <div class="vault-label mb-3">The vault</div>
             <p class="text-hd-bone/70 text-xs mb-3">
-                The bearer is stored in the operating system's credential vault — not on disk. v0 limitation: the OAuth
-                flow opens in your browser and you paste the resulting token here.
+                The bearer is stored in the operating system's credential vault — not on disk. To get a token, ask the
+                curator to mint one, then paste it here.
             </p>
             <div class="flex gap-2">
-                <button class="vault-button" :disabled="busy !== null" @click="launchAuthFlow">
-                    Open browser flow
-                </button>
                 <button v-if="state.authenticated" class="vault-button" :disabled="busy !== null" @click="revoke">
                     Forget bearer
                 </button>
@@ -114,7 +110,7 @@ async function syncNow() {
             <input
                 v-model="tokenInput"
                 class="vault-input w-full mt-3"
-                placeholder="Paste exchange code or bearer token here"
+                placeholder="Paste your bearer token here"
                 type="password"
             />
             <button
