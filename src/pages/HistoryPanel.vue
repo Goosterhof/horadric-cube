@@ -47,15 +47,18 @@ function badgeClass(state: string): string {
                         <span v-if="entry.elapsedMs" class="text-hd-bone/40 text-xs"> {{ entry.elapsedMs }}ms </span>
                     </div>
 
-                    <div v-if="entry.payload" class="mt-2 vault-rune text-xs">
-                        <template v-if="entry.payload.type === 'item'">
-                            {{ entry.payload.name ?? 'Item' }} · {{ entry.payload.slot ?? '—' }} ·
-                            {{ entry.payload.affixes.length }} affix(es)
+                    <div v-if="entry.parsed" class="mt-2 vault-rune text-xs">
+                        <template v-if="entry.parsed.type === 'item'">
+                            {{ entry.parsed.name ?? 'Item' }} · {{ entry.parsed.slot ?? '—' }} ·
+                            {{ entry.parsed.affixes.length }} affix(es)
                         </template>
                         <template v-else>
-                            {{ entry.payload.aspectName }}
-                            <span v-if="entry.payload.aspectId" class="text-hd-bone/40">
-                                → {{ entry.payload.aspectId }}
+                            {{ entry.parsed.aspectName }}
+                            <span
+                                v-if="entry.payload?.type === 'aspect' && entry.payload.imprint.aspect_id"
+                                class="text-hd-bone/40"
+                            >
+                                → {{ entry.payload.imprint.aspect_id }}
                             </span>
                         </template>
                     </div>

@@ -1,8 +1,10 @@
 // Shared types between the Cube's TS layer and the Horadrim backend's contract.
 //
 // The Rust capture command returns a CaptureResult; the parser turns its
-// rawText into an IngestPayload; the API wrapper posts that payload to
-// /api/ingest/tooltip. The shapes here mirror the backend's IngestPayloadData.
+// rawText into a ParsedTooltip; useCube builds the IngestPayload from it and the
+// API wrapper posts that payload to /api/ingest/tooltip. IngestPayload and
+// AspectCatalogEntry carry the backend's own snake_case keys, as sent and
+// answered on the wire.
 
 export type IngestType = 'item' | 'aspect';
 
@@ -21,14 +23,25 @@ export type ItemSlot =
 
 export type ItemRarity = 'common' | 'magic' | 'rare' | 'legendary' | 'unique' | 'mythic';
 
-export type DiabloClass = 'barbarian' | 'druid' | 'necromancer' | 'rogue' | 'sorcerer' | 'spiritborn';
+export const DIABLO_CLASSES = [
+    'barbarian',
+    'druid',
+    'necromancer',
+    'paladin',
+    'rogue',
+    'sorcerer',
+    'spiritborn',
+    'warlock',
+] as const;
+
+export type DiabloClass = (typeof DIABLO_CLASSES)[number];
 
 export interface ItemAffix {
     name: string;
-    value: string;
+    value: number;
 }
 
-export interface ItemPayload {
+export interface ParsedItem {
     type: 'item';
     rarity?: ItemRarity;
     itemPower?: number;
@@ -36,18 +49,32 @@ export interface ItemPayload {
     slot?: ItemSlot;
     name?: string;
     affixes: ItemAffix[];
-    imprintedAspectId?: string;
-    imprintedAspectRoll?: number;
+}
+
+export interface ParsedAspect {
+    type: 'aspect';
+    aspectName: string;
+    imprintRoll?: number;
+    slot?: ItemSlot;
+    class?: DiabloClass;
+    description?: string;
+}
+
+export type ParsedTooltip = ParsedItem | ParsedAspect;
+
+export interface ItemPayload {
+    type: 'item';
+    class: DiabloClass;
+    slot?: ItemSlot;
+    item_power?: number;
+    affixes: ItemAffix[];
 }
 
 export interface AspectPayload {
     type: 'aspect';
-    aspectId?: string;
-    aspectName: string;
-    imprintRoll?: number;
+    class: DiabloClass;
     slot?: ItemSlot;
-    classRestriction?: DiabloClass;
-    description?: string;
+    imprint: {aspect_id?: string; roll?: number};
 }
 
 export type IngestPayload = ItemPayload | AspectPayload;
@@ -81,12 +108,15 @@ export interface RegionPreset {
     region: ScreenRegion;
 }
 
+// class_restriction is spelled as the catalog spells it ("Warlock"), not a
+// DiabloClass, and is null for an aspect more than one class can roll.
 export interface AspectCatalogEntry {
-    aspectId: string;
+    aspect_id: string;
     name: string;
     description: string;
-    classRestriction: DiabloClass | null;
-    validSlots: ItemSlot[];
+    class_restriction: string | null;
+    valid_slots: string[];
+    last_synced_at: string;
 }
 
 export interface CatalogCache {
@@ -99,6 +129,7 @@ export interface CaptureLogEntry {
     capturedAt: string;
     state: TrayState;
     rawText: string;
+    parsed?: ParsedTooltip;
     payload?: IngestPayload;
     result?: IngestResult;
     error?: string;
@@ -111,6 +142,7 @@ export interface CubeSettings {
     region: ScreenRegion;
     presetId: string;
     autoStart: boolean;
+    diabloClass: DiabloClass | null;
 }
 
 export const DEFAULT_SETTINGS: CubeSettings = {
@@ -123,6 +155,7 @@ export const DEFAULT_SETTINGS: CubeSettings = {
     region: {x: 2400, y: 200, width: 700, height: 1100, psm: 6},
     presetId: 'ultrawide-3440',
     autoStart: false,
+    diabloClass: null,
 };
 
 export const REGION_PRESETS: RegionPreset[] = [

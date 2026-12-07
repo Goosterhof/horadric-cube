@@ -1,0 +1,37 @@
+{
+    "data": [
+        {
+            "aspect_id": "Legendary_Generic_901",
+            "name": "Gloaming",
+            "description": "After you Evade, gain #% Movement Speed for # seconds.",
+            "class_restriction": null,
+            "valid_slots": [],
+            "last_synced_at": "2026-12-01T00:00:00+00:00"
+        },
+        {
+            "aspect_id": "legendary_warlock_901",
+            "name": "Hexbound",
+            "description": "Your Curses spread to # nearby enemies when the cursed enemy dies.",
+            "class_restriction": "Warlock",
+            "valid_slots": [],
+            "last_synced_at": "2026-12-01T00:00:00+00:00"
+        },
+        {
+            "aspect_id": "Legendary_Barb_901",
+            "name": "of the Cinder Tithe",
+            "description": "Each kill banks a Cinder; at # Cinders your next Skill deals #% more Fire damage.",
+            "class_restriction": "Barbarian",
+            "valid_slots": [],
+            "last_synced_at": "2026-12-01T00:00:00+00:00"
+        },
+        {
+            "aspect_id": "Legendary_Barb_902",
+            "name": "of the Iron Tithe",
+            "description": "Each block banks an Ingot; at # Ingots you gain # Armor for # seconds.",
+            "class_restriction": "Barbarian",
+            "valid_slots": [],
+            "last_synced_at": "2026-12-01T00:00:00+00:00"
+        }
+    ],
+    "count": 4
+}

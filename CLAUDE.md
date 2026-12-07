@@ -61,7 +61,7 @@ horadric-cube/
 │   ├── services/
 │   │   ├── cube.ts ........... Tauri invoke/listen wrappers
 │   │   ├── api.ts ............ horadrim backend HTTP (catalog + ingest)
-│   │   ├── parser.ts ......... OCR text → IngestPayload (item vs aspect)
+│   │   ├── parser.ts ......... OCR text → ParsedTooltip (item vs aspect)
 │   │   ├── storage.ts ........ Tauri Store: settings + catalog + queue
 │   │   └── auth.ts ........... Token via Rust keyring
 │   └── types/cube.ts ......... IngestPayload, CubeSettings, REGION_PRESETS
@@ -78,8 +78,9 @@ hotkey fires (Rust)
             ↓
         useCube.runCapture (TS)
             ├── invoke("capture_and_ocr", { region }) → CaptureResult
-            ├── parseTooltip(rawText) → IngestPayload
-            ├── resolveAspectId(catalog, aspectName) (for aspects)
+            ├── parseTooltip(rawText) → ParsedTooltip
+            ├── buildIngestPayload(parsed, catalog, class setting) → IngestPayload
+            │       (aspect_id from the catalog; no class → ask for one, do NOT send)
             └── postIngest(backendUrl, payload) → IngestResult
                     ├── 401 → mark unauthenticated, do NOT queue
                     ├── 422 → log parser miss, do NOT queue
@@ -132,6 +133,9 @@ npm run tauri build
 
 # Type-check the Vue layer
 npm run typecheck
+
+# Unit tests (Vitest), beside the code they test as src/**/*.test.ts
+npm test
 ```
 
 ## Conventions
@@ -155,8 +159,14 @@ npm run typecheck
   page genuinely needs isolated state.
 - Services hide `@tauri-apps/*` imports from components — components import
   composables, composables import services, services import Tauri.
-- Types in `@/types/cube` mirror the backend's `IngestPayloadData`. When the
-  Horadrim backend evolves the contract, edit both sides in the same commit.
+- `IngestPayload` and `AspectCatalogEntry` in `@/types/cube` carry the
+  backend's own snake_case keys, as its ingest request validates them and its
+  catalog answers them. The parser reads a `ParsedTooltip`;
+  `buildIngestPayload` turns it into the payload. When the Horadrim backend
+  evolves the contract, edit both sides in the same commit.
+- An item or aspect whose tooltip names no class takes the class setting
+  (Settings → Class). With neither, the capture is not sent and the user is
+  asked to pick their class.
 - UnoCSS attributify — `vault-card`, `vault-button`, `vault-rune`, etc. New
   shortcuts go in `uno.config.ts`.
 
@@ -190,7 +200,7 @@ captures fail with a clear sidecar error.
   English-only and revisit if the cohort changes.
 - **CI gates the code, not the installer.** `.github/workflows/sentinel.yml`
   (armed 2026-07-15) self-gates every PR and push to `main`: a frontend job
-  (typecheck / lint / format / build) and a Rust job (fmt / clippy `-D
+  (typecheck / lint / format / build / test) and a Rust job (fmt / clippy `-D
   warnings` / build / test on Ubuntu). The Rust job stubs the gitignored
   Tesseract sidecar + `eng.traineddata` before compiling — it type-checks the
   substrate, it does **not** bundle the Windows `.msi`/`.nsis` installer or run
