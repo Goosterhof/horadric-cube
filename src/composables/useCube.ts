@@ -34,6 +34,7 @@ import {
     loadSettings,
     saveCatalog,
     saveSettings,
+    snapshotQueue,
     updateQueue,
 } from '@/services/storage';
 import {computed, onMounted, onUnmounted, reactive, ref, type Ref} from 'vue';
@@ -307,13 +308,14 @@ async function sendAll(queue: IngestPayload[]): Promise<DrainTally> {
 }
 
 async function drainOnce(): Promise<void> {
-    const queue = await loadQueue();
+    const snapshot = await snapshotQueue();
+    const {queue} = snapshot;
     if (queue.length === 0) return;
 
     const {kept, dropped, lastDrop, halted} = await sendAll(queue);
 
     // Keep what a capture queued while this drain ran.
-    const remaining = await updateQueue((now) => [...kept, ...now.slice(queue.length)]);
+    const remaining = await updateQueue((now) => [...kept, ...now.slice(queue.length)], snapshot);
     state.queueLength = remaining.length;
     const told = [
         dropped > 0 ? `dropped ${dropped} queued capture(s) the backend can't accept; last: ${lastDrop}` : '',
@@ -357,7 +359,6 @@ async function manualDrainQueue(): Promise<IngestResult[] | null> {
 }
 
 async function manualClearQueue(): Promise<void> {
-    await draining;
     await clearQueue();
     state.queueLength = 0;
 }

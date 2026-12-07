@@ -2,13 +2,13 @@ import type {AspectCatalogEntry, CubeSettings, IngestPayload, IngestResult} from
 
 import * as api from '@/services/api';
 import {captureAndOcr} from '@/services/cube';
-import {enqueuePayload} from '@/services/storage';
+import {enqueuePayload, type snapshotQueue, type updateQueue} from '@/services/storage';
 import {DEFAULT_SETTINGS} from '@/types/cube';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import catalogAnswer from '../services/catalog.fixture.json';
 
-const queue = vi.hoisted(() => ({items: [] as unknown[]}));
+const queue = vi.hoisted(() => ({items: [] as unknown[], emptied: 0}));
 
 vi.mock('@/services/api', async (importOriginal) => ({
     ...(await importOriginal<typeof api>()),
@@ -36,10 +36,16 @@ vi.mock('@/services/storage', () => ({
     }),
     clearQueue: vi.fn<() => Promise<void>>(() => {
         queue.items = [];
+        queue.emptied += 1;
         return Promise.resolve();
     }),
-    updateQueue: vi.fn<(change: (now: IngestPayload[]) => IngestPayload[]) => Promise<IngestPayload[]>>((change) => {
-        queue.items = structuredClone(change(structuredClone(queue.items) as IngestPayload[]));
+    snapshotQueue: vi.fn<typeof snapshotQueue>(() =>
+        Promise.resolve({queue: structuredClone(queue.items) as IngestPayload[], emptied: queue.emptied}),
+    ),
+    updateQueue: vi.fn<typeof updateQueue>((change, since) => {
+        if (since?.emptied === queue.emptied || since === undefined) {
+            queue.items = structuredClone(change(structuredClone(queue.items) as IngestPayload[]));
+        }
         return Promise.resolve(structuredClone(queue.items) as IngestPayload[]);
     }),
     saveSettings: vi.fn<() => Promise<void>>(() => Promise.resolve()),
