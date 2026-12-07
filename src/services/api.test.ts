@@ -14,11 +14,11 @@ const fetchMock = vi.mocked(tauriFetch);
 const BACKEND = 'http://127.0.0.1:8000';
 
 const ASPECT_TEXT = [
-    'Aspect of Burning Rage',
+    'Aspect of the Cinder Tithe',
     'Legendary Aspect',
     'Barbarian',
     'Codex Power',
-    'While Berserking, you deal 40 Fire damage every second to surrounding enemies.',
+    'Each kill banks a Cinder; at 40 Cinders your next Skill deals 15% more Fire damage.',
     'Can be imprinted on Gloves',
 ].join('\n');
 const ITEM_TEXT = [
@@ -59,7 +59,7 @@ beforeEach(() => {
 
 describe('the catalog', () => {
     it('resolves an aspect name to its aspect_id from the snake_case answer', async () => {
-        expect(resolveAspectId(await catalog(), 'Aspect of Burning Rage')).toBe('Legendary_Barb_108');
+        expect(resolveAspectId(await catalog(), 'Aspect of the Cinder Tithe')).toBe('Legendary_Barb_901');
     });
 
     it('refuses an answer whose entries carry no aspect_id', async () => {
@@ -76,7 +76,7 @@ describe('the ingest payload', () => {
             type: 'aspect',
             class: 'barbarian',
             slot: 'gloves',
-            imprint: {aspect_id: 'Legendary_Barb_108', roll: 40},
+            imprint: {aspect_id: 'Legendary_Barb_901', roll: 40},
         });
     });
 
