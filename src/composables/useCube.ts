@@ -33,8 +33,8 @@ import {
     loadQueue,
     loadSettings,
     saveCatalog,
-    saveQueue,
     saveSettings,
+    updateQueue,
 } from '@/services/storage';
 import {computed, onMounted, onUnmounted, reactive, ref, type Ref} from 'vue';
 
@@ -289,8 +289,7 @@ async function drainOnce(): Promise<void> {
     }
 
     // Keep what a capture queued while this drain ran.
-    const remaining = [...kept, ...(await loadQueue()).slice(queue.length)];
-    await saveQueue(remaining);
+    const remaining = await updateQueue((now) => [...kept, ...now.slice(queue.length)]);
     state.queueLength = remaining.length;
     if (dropped > 0) {
         lastError.value = `dropped ${dropped} queued capture(s) the backend can't accept; last: ${lastDrop}`;

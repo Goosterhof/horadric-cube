@@ -67,12 +67,24 @@ export async function saveQueue(queue: IngestPayload[]): Promise<void> {
     await s.save();
 }
 
+let queueTurn: Promise<unknown> = Promise.resolve();
+
+// Each change reads and writes the queue in its own turn, so a change made
+// while another is between its read and its write isn't lost.
+export function updateQueue(change: (queue: IngestPayload[]) => IngestPayload[]): Promise<IngestPayload[]> {
+    const turn = queueTurn.then(async () => {
+        const changed = change(await loadQueue());
+        await saveQueue(changed);
+        return changed;
+    });
+    queueTurn = turn.catch(() => undefined);
+    return turn;
+}
+
 export async function enqueuePayload(payload: IngestPayload): Promise<void> {
-    const queue = await loadQueue();
-    queue.push(payload);
-    await saveQueue(queue);
+    await updateQueue((queue) => [...queue, payload]);
 }
 
 export async function clearQueue(): Promise<void> {
-    await saveQueue([]);
+    await updateQueue(() => []);
 }

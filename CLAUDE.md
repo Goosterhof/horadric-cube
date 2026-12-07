@@ -120,7 +120,8 @@ hotkey fires (Rust)
   time, oldest first. Each queued payload is checked as a fresh one is; it is
   dropped, and the user told, when the check or the backend refuses it, and it
   stays queued without holding up the rest when a retry can fix the failure.
-  A 401 stops the drain.
+  A 401 stops the drain. Every change to the queue goes through
+  `updateQueue`, which reads and writes it one change at a time.
 - **Allowlisted HTTP scope.** The capability declares exactly which hosts
   the Cube may reach: `horadrim.zmuuzn.nl`, `auth.zmuuzn.nl`, and
   `localhost:8000` for backend dev. Extending the allowlist requires editing

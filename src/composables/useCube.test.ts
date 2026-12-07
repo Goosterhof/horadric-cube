@@ -38,6 +38,10 @@ vi.mock('@/services/storage', () => ({
         queue.items = [];
         return Promise.resolve();
     }),
+    updateQueue: vi.fn<(change: (now: IngestPayload[]) => IngestPayload[]) => Promise<IngestPayload[]>>((change) => {
+        queue.items = structuredClone(change(structuredClone(queue.items) as IngestPayload[]));
+        return Promise.resolve(structuredClone(queue.items) as IngestPayload[]);
+    }),
     saveSettings: vi.fn<() => Promise<void>>(() => Promise.resolve()),
     saveCatalog: vi.fn<() => Promise<void>>(() => Promise.resolve()),
 }));
