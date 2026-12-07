@@ -1,28 +1,22 @@
-// OCR text → IngestPayload.
+// OCR text → ParsedTooltip.
 //
 // This is the v0 parser. It handles the obvious shapes of D4 item and aspect
-// tooltips and produces the same payload contract the Horadrim backend
-// expects. The investor will iterate against real captures — every miss
-// surfaces a heuristic to add. The structure here is deliberately simple so
-// that iteration costs nothing.
+// tooltips and reads what the backend's ingest payload is built from
+// (buildIngestPayload in services/api.ts). The investor will iterate against
+// real captures — every miss surfaces a heuristic to add. The structure here is
+// deliberately simple so that iteration costs nothing.
 
-import type {
-    AspectPayload,
-    DiabloClass,
-    IngestPayload,
-    ItemAffix,
-    ItemPayload,
-    ItemRarity,
-    ItemSlot,
-} from '@/types/cube';
+import type {DiabloClass, ItemAffix, ItemRarity, ItemSlot, ParsedAspect, ParsedItem, ParsedTooltip} from '@/types/cube';
 
 const CLASS_KEYWORDS: Record<DiabloClass, string[]> = {
     barbarian: ['barbarian'],
     druid: ['druid'],
     necromancer: ['necromancer'],
+    paladin: ['paladin'],
     rogue: ['rogue'],
     sorcerer: ['sorcerer', 'sorceress'],
     spiritborn: ['spiritborn'],
+    warlock: ['warlock'],
 };
 
 const SLOT_KEYWORDS: Array<[ItemSlot, string[]]> = [
@@ -48,7 +42,7 @@ const RARITY_KEYWORDS: Array<[ItemRarity, string[]]> = [
     ['common', ['common', 'normal']],
 ];
 
-export function parseTooltip(rawText: string): IngestPayload | null {
+export function parseTooltip(rawText: string): ParsedTooltip | null {
     const cleaned = normalize(rawText);
     if (cleaned.length === 0) return null;
 
@@ -81,7 +75,7 @@ function looksLikeItem(text: string): boolean {
     return /item power/i.test(text) || /\+\d+(\.\d+)?%/.test(text) || /\bdamage\b/i.test(text);
 }
 
-function parseItem(text: string): ItemPayload {
+function parseItem(text: string): ParsedItem {
     const lines = text.split('\n');
     const rarity = detect(text, RARITY_KEYWORDS);
     const slot = detect(text, SLOT_KEYWORDS);
@@ -90,27 +84,10 @@ function parseItem(text: string): ItemPayload {
     const name = lines[0] && !/item power/i.test(lines[0]) ? lines[0] : undefined;
     const affixes = extractAffixes(lines);
 
-    const imprintMatch = text.match(/aspect of ([\w' -]+)/i);
-    const imprintedAspectName = imprintMatch?.[1]?.trim();
-
-    return {
-        type: 'item',
-        rarity,
-        slot,
-        class: cls,
-        itemPower: itemPower ?? undefined,
-        name,
-        affixes,
-        imprintedAspectId: undefined,
-        imprintedAspectRoll: undefined,
-        // imprintedAspectName is intentionally not part of the payload contract;
-        // the catalog matching step (in services/api.ts) maps name → aspect_id
-        // before submission, since the backend enforces aspect_id presence.
-        ...(imprintedAspectName ? {imprintedAspectId: undefined} : {}),
-    };
+    return {type: 'item', rarity, slot, class: cls, itemPower: itemPower ?? undefined, name, affixes};
 }
 
-function parseAspect(text: string): AspectPayload {
+function parseAspect(text: string): ParsedAspect {
     const lines = text.split('\n');
     const nameLine = lines.find((l) => /aspect of /i.test(l)) ?? lines[0];
     const trimmedName = nameLine.replace(/^[^\w]+/, '').trim();
@@ -126,7 +103,7 @@ function parseAspect(text: string): AspectPayload {
     return {
         type: 'aspect',
         aspectName,
-        classRestriction: cls,
+        class: cls,
         slot,
         imprintRoll: imprintRoll ?? undefined,
         description: description.length > 0 ? description : undefined,
@@ -163,9 +140,9 @@ function extractAffixes(lines: string[]): ItemAffix[] {
         //   "+15.5% Critical Strike Damage"
         //   "+450 Maximum Life"
         //   "5.5% Lucky Hit Chance"
-        const match = line.match(/^([+-]?\d+(?:\.\d+)?%?)\s+(.+)$/);
+        const match = line.match(/^([+-]?\d+(?:\.\d+)?)%?\s+(.+)$/);
         if (match?.[1] && match[2]) {
-            affixes.push({value: match[1], name: match[2].trim()});
+            affixes.push({value: Number.parseFloat(match[1]), name: match[2].trim()});
         }
     }
     return affixes;

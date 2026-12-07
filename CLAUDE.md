@@ -54,16 +54,16 @@ horadric-cube/
 │   ├── pages/
 │   │   ├── StatusPanel.vue ... Idle / capture button / catalog/queue counters
 │   │   ├── HistoryPanel.vue .. Rolling capture log with raw-OCR drawer
-│   │   ├── SettingsPanel.vue . Hotkey, region preset, backend URL, auth flow
+│   │   ├── SettingsPanel.vue . Hotkey, region preset, backend URL, token
 │   │   └── AboutPanel.vue .... Oath, links, version
 │   ├── composables/
 │   │   └── useCube.ts ........ Single reactive store, capture orchestration
 │   ├── services/
 │   │   ├── cube.ts ........... Tauri invoke/listen wrappers
 │   │   ├── api.ts ............ horadrim backend HTTP (catalog + ingest)
-│   │   ├── parser.ts ......... OCR text → IngestPayload (item vs aspect)
+│   │   ├── parser.ts ......... OCR text → ParsedTooltip (item vs aspect)
 │   │   ├── storage.ts ........ Tauri Store: settings + catalog + queue
-│   │   └── auth.ts ........... Token via Rust keyring + browser launch
+│   │   └── auth.ts ........... Token via Rust keyring
 │   └── types/cube.ts ......... IngestPayload, CubeSettings, REGION_PRESETS
 ├── uno.config.ts ............. Vault palette: hd-crimson, hd-ember, hd-void, hd-bone
 ├── vite.config.ts ............ Vue + UnoCSS plugins, @ alias
@@ -78,12 +78,18 @@ hotkey fires (Rust)
             ↓
         useCube.runCapture (TS)
             ├── invoke("capture_and_ocr", { region }) → CaptureResult
-            ├── parseTooltip(rawText) → IngestPayload
-            ├── resolveAspectId(catalog, aspectName) (for aspects)
+            ├── parseTooltip(rawText) → ParsedTooltip
+            ├── buildIngestPayload(parsed, catalog, class setting) → IngestPayload
+            │       (no class, a field the backend requires missing, or an aspect
+            │        with no catalog loaded or not in it → say what, do NOT send)
             └── postIngest(backendUrl, payload) → IngestResult
                     ├── 401 → mark unauthenticated, do NOT queue
-                    ├── 422 → log parser miss, do NOT queue
-                    └── network/5xx → enqueuePayload, drain on next success
+                    ├── 400/422 → show the backend's reason, do NOT queue
+                    ├── 403/404/405 → say the backend refused the request or isn't
+                    │       at the URL, enqueuePayload
+                    ├── 5xx on an aspect the catalog, read again, no longer holds
+                    │       → say so, do NOT queue
+                    └── anything else → enqueuePayload, drain on next success
 ```
 
 ### Key Patterns
@@ -112,7 +118,15 @@ hotkey fires (Rust)
   the tray's "Seal the vault" menu item exits the process.
 - **Offline queue with idempotent backend.** The Horadrim's ingest action
   hashes `(user_id, slot, affix_set)`; a queued payload retried after a
-  network blip produces `unchanged` instead of duplicates.
+  network blip produces `unchanged` instead of duplicates. One drain runs at a
+  time, oldest first. Each queued payload is checked as a fresh one is. It is
+  dropped, and the user told, when that check fails, when the backend refuses
+  it with a 400 or a 422, or when a server error names an aspect the catalog no
+  longer holds. A 401, 403, 404 or 405 stops the drain and keeps the rest. Any
+  other failure keeps the payload queued without holding up the rest. Every
+  read and change of the queue runs one at a time (`snapshotQueue`,
+  `updateQueue`). Empty clears the queue at once, and a drain that was running
+  then doesn't write its result back.
 - **Allowlisted HTTP scope.** The capability declares exactly which hosts
   the Cube may reach: `horadrim.zmuuzn.nl`, `auth.zmuuzn.nl`, and
   `localhost:8000` for backend dev. Extending the allowlist requires editing
@@ -132,6 +146,9 @@ npm run tauri build
 
 # Type-check the Vue layer
 npm run typecheck
+
+# Unit tests (Vitest), beside the code they test as src/**/*.test.ts
+npm test
 ```
 
 ## Conventions
@@ -155,8 +172,14 @@ npm run typecheck
   page genuinely needs isolated state.
 - Services hide `@tauri-apps/*` imports from components — components import
   composables, composables import services, services import Tauri.
-- Types in `@/types/cube` mirror the backend's `IngestPayloadData`. When the
-  Horadrim backend evolves the contract, edit both sides in the same commit.
+- `IngestPayload` and `AspectCatalogEntry` in `@/types/cube` carry the
+  backend's own snake_case keys, as its ingest request validates them and its
+  catalog answers them. The parser reads a `ParsedTooltip`;
+  `buildIngestPayload` turns it into the payload. When the Horadrim backend
+  evolves the contract, edit both sides in the same commit.
+- An item or aspect whose tooltip names no class takes the class setting
+  (Settings → Class). With neither, the capture is not sent and the user is
+  asked to pick their class.
 - UnoCSS attributify — `vault-card`, `vault-button`, `vault-rune`, etc. New
   shortcuts go in `uno.config.ts`.
 
@@ -175,9 +198,8 @@ captures fail with a clear sidecar error.
 
 ## Known Limitations & Tech Debt
 
-- **OAuth round-trip is manual.** Browser flow opens, but the investor pastes
-  the resulting code into the Cube. v0.2 closes the loop with a custom
-  protocol (`horadric-cube://auth?code=…`) or a local HTTP listener.
+- **No sign-in flow.** The Cube has no browser sign-in: the curator mints a
+  token and it is pasted into Settings → The vault.
 - **Region presets are estimates.** Pixel-perfect regions need a
   drag-to-define UI — that's v0.2 work.
 - **Tray icon is one image, four tooltips.** Distinct icon variants ship in
@@ -191,7 +213,7 @@ captures fail with a clear sidecar error.
   English-only and revisit if the cohort changes.
 - **CI gates the code, not the installer.** `.github/workflows/sentinel.yml`
   (armed 2026-07-15) self-gates every PR and push to `main`: a frontend job
-  (typecheck / lint / format / build) and a Rust job (fmt / clippy `-D
+  (typecheck / lint / format / build / test) and a Rust job (fmt / clippy `-D
   warnings` / build / test on Ubuntu). The Rust job stubs the gitignored
   Tesseract sidecar + `eng.traineddata` before compiling — it type-checks the
   substrate, it does **not** bundle the Windows `.msi`/`.nsis` installer or run

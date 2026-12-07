@@ -67,12 +67,48 @@ export async function saveQueue(queue: IngestPayload[]): Promise<void> {
     await s.save();
 }
 
+let queueTurn: Promise<unknown> = Promise.resolve();
+let emptied = 0;
+
+// Each read and change of the queue runs in its own turn, so a change made
+// while another is between its read and its write isn't lost.
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = queueTurn.then(work);
+    queueTurn = turn.catch(() => undefined);
+    return turn;
+}
+
+export interface QueueSnapshot {
+    queue: IngestPayload[];
+    emptied: number;
+}
+
+export function snapshotQueue(): Promise<QueueSnapshot> {
+    return inTurn(async () => ({queue: await loadQueue(), emptied}));
+}
+
+// A change made from a snapshot taken before the queue was last emptied isn't
+// applied: it would bring back what the user emptied.
+export function updateQueue(
+    change: (queue: IngestPayload[]) => IngestPayload[],
+    since?: QueueSnapshot,
+): Promise<IngestPayload[]> {
+    return inTurn(async () => {
+        const now = await loadQueue();
+        if (since !== undefined && since.emptied !== emptied) return now;
+        const changed = change(now);
+        await saveQueue(changed);
+        return changed;
+    });
+}
+
 export async function enqueuePayload(payload: IngestPayload): Promise<void> {
-    const queue = await loadQueue();
-    queue.push(payload);
-    await saveQueue(queue);
+    await updateQueue((queue) => [...queue, payload]);
 }
 
 export async function clearQueue(): Promise<void> {
-    await saveQueue([]);
+    await updateQueue(() => {
+        emptied += 1;
+        return [];
+    });
 }
