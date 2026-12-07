@@ -80,8 +80,8 @@ hotkey fires (Rust)
             ├── invoke("capture_and_ocr", { region }) → CaptureResult
             ├── parseTooltip(rawText) → ParsedTooltip
             ├── buildIngestPayload(parsed, catalog, class setting) → IngestPayload
-            │       (no class, a field the backend requires missing, no catalog
-            │        loaded, or an aspect not in the catalog → say what, do NOT send)
+            │       (no class, a field the backend requires missing, or an aspect
+            │        with no catalog loaded or not in it → say what, do NOT send)
             └── postIngest(backendUrl, payload) → IngestResult
                     ├── 401 → mark unauthenticated, do NOT queue
                     ├── 400/422 → show the backend's reason, do NOT queue
