@@ -80,11 +80,14 @@ hotkey fires (Rust)
             ├── invoke("capture_and_ocr", { region }) → CaptureResult
             ├── parseTooltip(rawText) → ParsedTooltip
             ├── buildIngestPayload(parsed, catalog, class setting) → IngestPayload
-            │       (aspect_id from the catalog; no class → ask for one, do NOT send)
+            │       (no class, a field the backend requires missing, or an aspect
+            │        not in the catalog → say what, do NOT send)
             └── postIngest(backendUrl, payload) → IngestResult
                     ├── 401 → mark unauthenticated, do NOT queue
-                    ├── 422 → log parser miss, do NOT queue
-                    └── network/5xx → enqueuePayload, drain on next success
+                    ├── other 4xx but 408/429 → show the backend's reason, do NOT queue
+                    ├── 5xx on an aspect the catalog, read again, no longer holds
+                    │       → say so, do NOT queue
+                    └── network/408/429/5xx → enqueuePayload, drain on next success
 ```
 
 ### Key Patterns
@@ -113,7 +116,11 @@ hotkey fires (Rust)
   the tray's "Seal the vault" menu item exits the process.
 - **Offline queue with idempotent backend.** The Horadrim's ingest action
   hashes `(user_id, slot, affix_set)`; a queued payload retried after a
-  network blip produces `unchanged` instead of duplicates.
+  network blip produces `unchanged` instead of duplicates. One drain runs at a
+  time, oldest first. Each queued payload is checked as a fresh one is; it is
+  dropped, and the user told, when the check or the backend refuses it, and it
+  stays queued without holding up the rest when a retry can fix the failure.
+  A 401 stops the drain.
 - **Allowlisted HTTP scope.** The capability declares exactly which hosts
   the Cube may reach: `horadrim.zmuuzn.nl`, `auth.zmuuzn.nl`, and
   `localhost:8000` for backend dev. Extending the allowlist requires editing

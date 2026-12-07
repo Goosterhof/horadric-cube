@@ -1,6 +1,14 @@
-import type {AspectCatalogEntry, DiabloClass, ParsedTooltip} from '@/types/cube';
+import type {AspectCatalogEntry, DiabloClass, IngestPayload, ParsedTooltip} from '@/types/cube';
 
-import {buildIngestPayload, fetchAspectCatalog, postIngest, ReliquaryError, resolveAspectId} from '@/services/api';
+import {
+    buildIngestPayload,
+    fetchAspectCatalog,
+    isRetryable,
+    postIngest,
+    ReliquaryError,
+    resolveAspectId,
+    unsendable,
+} from '@/services/api';
 import {parseTooltip} from '@/services/parser';
 import {fetch as tauriFetch} from '@tauri-apps/plugin-http';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -44,10 +52,10 @@ async function catalog(): Promise<AspectCatalogEntry[]> {
 }
 
 async function sentBody(text: string, classSetting: DiabloClass | null = null): Promise<unknown> {
-    const payload = buildIngestPayload(parsed(text), await catalog(), classSetting);
-    if (!payload) throw new Error('nothing to send');
+    const built = buildIngestPayload(parsed(text), await catalog(), classSetting);
+    if ('unsent' in built) throw new Error(built.unsent);
     fetchMock.mockResolvedValueOnce(Response.json({status: 'created', id: 1}));
-    await postIngest(BACKEND, payload);
+    await postIngest(BACKEND, built.payload);
     const body = fetchMock.mock.lastCall?.[1]?.body;
     if (typeof body !== 'string') throw new Error('the payload was not sent as a JSON string');
     return JSON.parse(body);
@@ -102,8 +110,119 @@ describe('the ingest payload', () => {
         expect(await sentBody(ITEM_TEXT, 'paladin')).toMatchObject({class: 'necromancer'});
     });
 
-    it('builds nothing when neither the tooltip nor the setting names a class', () => {
-        expect(buildIngestPayload(parsed(CLASSLESS_ITEM_TEXT), [], null)).toBeNull();
-        expect(buildIngestPayload(parsed(CLASSLESS_ASPECT_TEXT), [], null)).toBeNull();
+    it('builds nothing when neither the tooltip nor the setting names a class', async () => {
+        const unsent = {unsent: expect.stringMatching(/names no class/) as string};
+        expect(buildIngestPayload(parsed(CLASSLESS_ITEM_TEXT), await catalog(), null)).toEqual(unsent);
+        expect(buildIngestPayload(parsed(CLASSLESS_ASPECT_TEXT), await catalog(), null)).toEqual(unsent);
+    });
+});
+
+describe('a capture the backend would refuse', () => {
+    it('is not built, and names what the item lacks', async () => {
+        const text = ['Ashen Trinket', 'Necromancer', '+6.0% Critical Strike Chance'].join('\n');
+
+        expect(buildIngestPayload(parsed(text), await catalog(), null)).toEqual({
+            unsent: 'not sent: no slot, no item_power between 1 and 5000',
+        });
+    });
+
+    it('is not built when the aspect gives no roll', async () => {
+        const text = ['Aspect of the Cinder Tithe', 'Barbarian', 'Codex Power', 'Can be imprinted on Gloves'].join(
+            '\n',
+        );
+
+        expect(buildIngestPayload(parsed(text), await catalog(), null)).toEqual({unsent: 'not sent: no roll'});
+    });
+
+    it('is not built when the aspect is not in the catalog', async () => {
+        const text = ASPECT_TEXT.replace('Aspect of the Cinder Tithe', 'Aspect of Nowhere Known');
+
+        expect(buildIngestPayload(parsed(text), await catalog(), null)).toEqual({
+            unsent: 'not sent: "Aspect of Nowhere Known" isn\'t in the aspect catalog',
+        });
+    });
+
+    it('is not built, and says the catalog is not loaded, when there is no catalog', () => {
+        expect(buildIngestPayload(parsed(ASPECT_TEXT), [], null)).toEqual({
+            unsent: "not sent: the aspect catalog isn't loaded yet — sync it in Settings, then capture again",
+        });
+    });
+});
+
+describe('a queued payload', () => {
+    const oldItem = {
+        type: 'item',
+        class: 'necromancer',
+        slot: 'helm',
+        itemPower: 800,
+        affixes: [{value: '+6.0%', name: 'Critical Strike Chance'}],
+    };
+    const oldAspect = {
+        type: 'aspect',
+        aspectName: 'Aspect of the Cinder Tithe',
+        classRestriction: 'barbarian',
+        slot: 'gloves',
+        imprintRoll: 40,
+    };
+    const queuedAspect: IngestPayload = {
+        type: 'aspect',
+        class: 'barbarian',
+        slot: 'gloves',
+        imprint: {aspect_id: 'Legendary_Barb_903', roll: 40},
+    };
+
+    it("in an older Cube's shape is named unsendable", async () => {
+        expect(unsendable(oldItem as unknown as IngestPayload, await catalog())).toEqual([
+            'no item_power between 1 and 5000',
+            'no affixes with a numeric value',
+        ]);
+        expect(unsendable(oldAspect as unknown as IngestPayload, await catalog())).toEqual([
+            'no class',
+            'no aspect_id',
+            'no roll',
+        ]);
+    });
+
+    it.each([0, 5001, 800.5])('with an item_power of %s is unsendable', async (power) => {
+        const queued: IngestPayload = {
+            type: 'item',
+            class: 'druid',
+            slot: 'boots',
+            item_power: power,
+            affixes: [{name: 'Maximum Life', value: 450}],
+        };
+
+        expect(unsendable(queued, await catalog())).toEqual(['no item_power between 1 and 5000']);
+    });
+
+    it('naming an aspect the catalog no longer holds is unsendable', async () => {
+        expect(unsendable(queuedAspect, await catalog())).toEqual([
+            "aspect Legendary_Barb_903 isn't in the aspect catalog",
+        ]);
+    });
+
+    it('naming an aspect is not held against the catalog when none is loaded', () => {
+        expect(unsendable(queuedAspect, [])).toEqual([]);
+    });
+});
+
+describe('a failed ingest', () => {
+    it("carries the backend's reason", async () => {
+        fetchMock.mockResolvedValueOnce(Response.json({message: 'The class field is required.'}, {status: 422}));
+        const payload: IngestPayload = {type: 'item', class: 'druid', slot: 'helm', item_power: 800, affixes: []};
+
+        await expect(postIngest(BACKEND, payload)).rejects.toThrow('ingest failed (422): The class field is required.');
+    });
+
+    it.each([400, 403, 404, 413, 419, 422])('is not retried after a %i', (status) => {
+        expect(isRetryable(new ReliquaryError('refused', status))).toBe(false);
+    });
+
+    it.each([408, 429, 500, 502, 503])('is retried after a %i', (status) => {
+        expect(isRetryable(new ReliquaryError('failed', status))).toBe(true);
+    });
+
+    it('is retried after a network failure', () => {
+        expect(isRetryable(new TypeError('fetch failed'))).toBe(true);
     });
 });
