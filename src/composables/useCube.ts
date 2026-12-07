@@ -14,7 +14,7 @@ import type {
     TrayState,
 } from '@/types/cube';
 
-import {fetchAspectCatalog, postIngest, ReliquaryError, resolveAspectId} from '@/services/api';
+import {buildIngestPayload, fetchAspectCatalog, postIngest, ReliquaryError} from '@/services/api';
 import {clearToken, getToken, storeToken} from '@/services/auth';
 import {captureAndOcr, currentHotkey, onHotkeyFired, rebindHotkey, setTrayState} from '@/services/cube';
 import {parseTooltip} from '@/services/parser';
@@ -54,6 +54,7 @@ const state = reactive<CubeState>({
         region: {x: 0, y: 0, width: 0, height: 0, psm: 6},
         presetId: 'ultrawide-3440',
         autoStart: false,
+        diabloClass: null,
     },
     catalog: [],
     catalogFetchedAt: null,
@@ -103,10 +104,7 @@ async function initialize(): Promise<void> {
     return initPromise;
 }
 
-async function attemptIngest(
-    payload: NonNullable<ReturnType<typeof parseTooltip>>,
-    entry: CaptureLogEntry,
-): Promise<void> {
+async function attemptIngest(payload: IngestPayload, entry: CaptureLogEntry): Promise<void> {
     try {
         const ingestResult = await postIngest(state.settings.backendUrl, payload);
         entry.result = ingestResult;
@@ -154,8 +152,8 @@ async function runCapture(): Promise<void> {
         entry.rawText = result.rawText;
         entry.elapsedMs = result.elapsedMs;
 
-        const payload = parseTooltip(result.rawText);
-        if (!payload) {
+        const parsed = parseTooltip(result.rawText);
+        if (!parsed) {
             entry.state = 'error';
             entry.error = 'the parser could not classify this tooltip';
             state.trayState = 'error';
@@ -163,10 +161,16 @@ async function runCapture(): Promise<void> {
             lastError.value = entry.error;
             return;
         }
+        entry.parsed = parsed;
 
-        if (payload.type === 'aspect' && state.catalog.length > 0) {
-            const id = resolveAspectId(state.catalog, payload.aspectName);
-            if (id) payload.aspectId = id;
+        const payload = buildIngestPayload(parsed, state.catalog, state.settings.diabloClass);
+        if (!payload) {
+            entry.state = 'error';
+            entry.error = 'this tooltip names no class — pick your class in Settings, then capture again';
+            state.trayState = 'error';
+            await setTrayState('error').catch(() => undefined);
+            lastError.value = entry.error;
+            return;
         }
 
         entry.payload = payload;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {useCube} from '@/composables/useCube';
-import {REGION_PRESETS} from '@/types/cube';
+import {DIABLO_CLASSES, REGION_PRESETS} from '@/types/cube';
 import {ref, watch} from 'vue';
 
 const {state, updateSettings, authenticate, deauthenticate, refreshCatalog, drainQueue, clearQueue} = useCube();
@@ -8,6 +8,7 @@ const {state, updateSettings, authenticate, deauthenticate, refreshCatalog, drai
 const draftHotkey = ref(state.settings.hotkey);
 const draftBackend = ref(state.settings.backendUrl);
 const draftPreset = ref(state.settings.presetId);
+const draftClass = ref(state.settings.diabloClass);
 const tokenInput = ref('');
 const busy = ref<string | null>(null);
 const message = ref<string | null>(null);
@@ -18,6 +19,7 @@ watch(
         draftHotkey.value = next.hotkey;
         draftBackend.value = next.backendUrl;
         draftPreset.value = next.presetId;
+        draftClass.value = next.diabloClass;
     },
     {deep: true, immediate: true},
 );
@@ -51,6 +53,16 @@ async function applyPreset() {
     try {
         await updateSettings({presetId: preset.id, region: preset.region});
         message.value = `Region preset switched to ${preset.label}.`;
+    } finally {
+        busy.value = null;
+    }
+}
+
+async function applyClass() {
+    busy.value = 'class';
+    try {
+        await updateSettings({diabloClass: draftClass.value});
+        message.value = draftClass.value ? `Class set to ${draftClass.value}.` : 'Class cleared.';
     } finally {
         busy.value = null;
     }
@@ -152,6 +164,27 @@ async function syncNow() {
             <p class="text-hd-bone/40 text-xs mt-1">
                 Pixel-perfect tuning ships in v0.2 — for now adjust the preset numbers in
                 <span class="vault-rune">src/types/cube.ts</span> and rebuild.
+            </p>
+        </div>
+
+        <div class="vault-card">
+            <div class="vault-label mb-3">Class</div>
+            <div class="flex gap-2">
+                <select v-model="draftClass" class="vault-input flex-1">
+                    <option :value="null">None</option>
+                    <option v-for="cls in DIABLO_CLASSES" :key="cls" :value="cls">{{ cls }}</option>
+                </select>
+                <button
+                    class="vault-button"
+                    :disabled="busy !== null || draftClass === state.settings.diabloClass"
+                    @click="applyClass"
+                >
+                    Save
+                </button>
+            </div>
+            <p class="text-hd-bone/40 text-xs mt-1">
+                Sent with a capture whose tooltip names no class. A tooltip that names a class is sent with its own.
+                With no class from either, the capture is not sent.
             </p>
         </div>
 

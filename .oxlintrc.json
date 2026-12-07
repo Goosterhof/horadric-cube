@@ -4,11 +4,10 @@
     // (the lab's other Tauri v2 gadget). Deviations from `templates/oxlintrc.json`
     // documented per the 2026-05-08 lab-gadgets dispatch:
     //   - jsx-a11y plugin DROPPED — Tauri Vue UI ships .vue SFCs only, no JSX surface.
-    //   - vitest plugin DROPPED — Horadric Cube has no Vitest suite today; revisit on test adoption.
     //   - Tauri ignore patterns added: src-tauri/target/**, src-tauri/gen/**.
     //   - no-restricted-globals message points at @tauri-apps/plugin-store (the Cube's
     //     persistent-store substrate) instead of a generic web storage service.
-    "plugins": ["typescript", "import", "unicorn", "promise", "vue"],
+    "plugins": ["typescript", "import", "unicorn", "promise", "vue", "vitest"],
     "categories": {
         "correctness": "error"
     },

@@ -1,0 +1,37 @@
+{
+    "data": [
+        {
+            "aspect_id": "Legendary_Generic_110",
+            "name": "Accelerating",
+            "description": "Critical Strikes with Core Skills increase your Attack Speed by #% for # seconds.",
+            "class_restriction": null,
+            "valid_slots": [],
+            "last_synced_at": "2026-12-06T22:35:24+00:00"
+        },
+        {
+            "aspect_id": "legendary_warlock_006_x2",
+            "name": "Aggressive",
+            "description": "While moving, gain #% increased damage for # seconds, up to #%. Hitting Close enemies refreshes the duration.",
+            "class_restriction": "Warlock",
+            "valid_slots": [],
+            "last_synced_at": "2026-12-06T22:35:24+00:00"
+        },
+        {
+            "aspect_id": "Legendary_Barb_108",
+            "name": "of Burning Rage",
+            "description": "While Berserking, you deal # Fire damage every second to surrounding enemies.",
+            "class_restriction": "Barbarian",
+            "valid_slots": [],
+            "last_synced_at": "2026-12-06T22:35:24+00:00"
+        },
+        {
+            "aspect_id": "Legendary_Barb_110",
+            "name": "of Limitless Rage",
+            "description": "Each point of Fury you generate increases your damage by #%, up to # Fury. This bonus is lost after # seconds.",
+            "class_restriction": "Barbarian",
+            "valid_slots": [],
+            "last_synced_at": "2026-12-06T22:35:24+00:00"
+        }
+    ],
+    "count": 4
+}

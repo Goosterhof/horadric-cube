@@ -7,7 +7,7 @@
 # gitlink pointer bump never matches, so the gate must live here.
 #
 # Two jobs:
-#   * containment    — frontend (Vue/TS) on Ubuntu: typecheck, lint, format, build
+#   * containment    — frontend (Vue/TS) on Ubuntu: typecheck, lint, format, build, test
 #   * rust-substrate — backend (Rust) on Ubuntu:    fmt, clippy, build, test
 #
 # The Cube ships a per-platform Tesseract sidecar (`sidecars/tesseract` +
@@ -60,6 +60,9 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Test
+        run: npm test
 
   rust-substrate:
     name: Rust — Fmt + Clippy + Build + Test
