@@ -16,8 +16,8 @@ import type {
 
 import {
     buildIngestPayload,
+    failureKind,
     fetchAspectCatalog,
-    isRetryable,
     postIngest,
     ReliquaryError,
     unsendable,
@@ -115,17 +115,29 @@ function isServerError(err: unknown): boolean {
     return err instanceof ReliquaryError && (err.status ?? 0) >= 500;
 }
 
-type FailureOutcome = {kind: 'auth'} | {kind: 'retry'} | {kind: 'drop'; reason: string};
+type FailureOutcome =
+    | {kind: 'auth'}
+    | {kind: 'retry'}
+    | {kind: 'halt'; reason: string}
+    | {kind: 'drop'; reason: string};
 
-// Judges a failed send. A 401 isn't retried with the same broken bearer. For a
+// Judges a failed send. A 401 isn't retried with the same broken bearer, and a
+// request the backend's URL refused isn't sent again until a later drain. For a
 // server error on an aspect, the catalog is read again once: an aspect the
 // backend no longer holds is dropped, not retried.
 function failureJudge(): (payload: IngestPayload, err: unknown) => Promise<FailureOutcome> {
     let recheck: Promise<void> | null = null;
     return async (payload, err) => {
         const message = err instanceof Error ? err.message : String(err);
-        if (err instanceof ReliquaryError && err.status === 401) return {kind: 'auth'};
-        if (!isRetryable(err)) return {kind: 'drop', reason: message};
+        const kind = failureKind(err);
+        if (kind === 'auth') return {kind: 'auth'};
+        if (kind === 'refused') return {kind: 'drop', reason: message};
+        if (kind === 'misdirected') {
+            return {
+                kind: 'halt',
+                reason: `${message} — the backend refused the request or isn't at ${state.settings.backendUrl}`,
+            };
+        }
         if (payload.type === 'aspect' && isServerError(err)) {
             recheck ??= refreshCatalog().catch(() => undefined);
             await recheck;
@@ -149,9 +161,10 @@ async function attemptIngest(payload: IngestPayload, entry: CaptureLogEntry): Pr
         entry.error = err instanceof Error ? err.message : String(err);
         if (outcome.kind === 'auth') {
             state.authenticated = false;
-        } else if (outcome.kind === 'retry') {
+        } else if (outcome.kind === 'retry' || outcome.kind === 'halt') {
             await enqueuePayload(payload);
             state.queueLength = (await loadQueue()).length;
+            if (outcome.kind === 'halt') entry.error = `${outcome.reason}; queued`;
         } else {
             entry.error = `${outcome.reason} — not queued`;
         }
@@ -250,50 +263,63 @@ function drainQueue(): Promise<void> {
     return draining;
 }
 
-// Sends one queued payload: null when it landed, else what the drain does with it.
+// Sends one queued payload, and says what the drain does with it.
 async function sendQueued(
     payload: IngestPayload,
     judge: ReturnType<typeof failureJudge>,
-): Promise<FailureOutcome | null> {
+): Promise<FailureOutcome | {kind: 'sent'}> {
     const missing = unsendable(payload, state.catalog);
     if (missing.length > 0) return {kind: 'drop', reason: missing.join(', ')};
     return postIngest(state.settings.backendUrl, payload).then(
-        () => null,
+        () => ({kind: 'sent'}) as const,
         (err: unknown) => judge(payload, err),
     );
 }
 
+interface DrainTally {
+    kept: IngestPayload[];
+    dropped: number;
+    lastDrop: string;
+    halted: string;
+}
+
 // Sends the queue oldest first. A payload that fails in a way a retry can fix
 // stays queued and the drain goes on past it; one the backend can never accept
-// leaves the queue. A 401 stops the drain and keeps the rest.
+// leaves the queue. A 401, 403, 404 or 405 stops the drain and keeps the rest.
+async function sendAll(queue: IngestPayload[]): Promise<DrainTally> {
+    const judge = failureJudge();
+    const tally: DrainTally = {kept: [], dropped: 0, lastDrop: '', halted: ''};
+    for (const [i, payload] of queue.entries()) {
+        const outcome = await sendQueued(payload, judge);
+        if (outcome.kind === 'auth' || outcome.kind === 'halt') {
+            if (outcome.kind === 'auth') state.authenticated = false;
+            else tally.halted = outcome.reason;
+            tally.kept.push(...queue.slice(i));
+            break;
+        }
+        if (outcome.kind === 'retry') tally.kept.push(payload);
+        if (outcome.kind === 'drop') {
+            tally.dropped += 1;
+            tally.lastDrop = outcome.reason;
+        }
+    }
+    return tally;
+}
+
 async function drainOnce(): Promise<void> {
     const queue = await loadQueue();
     if (queue.length === 0) return;
 
-    const judge = failureJudge();
-    const kept: IngestPayload[] = [];
-    let dropped = 0;
-    let lastDrop = '';
-    for (const [i, payload] of queue.entries()) {
-        const outcome = await sendQueued(payload, judge);
-        if (outcome?.kind === 'auth') {
-            state.authenticated = false;
-            kept.push(...queue.slice(i));
-            break;
-        }
-        if (outcome?.kind === 'retry') kept.push(payload);
-        if (outcome?.kind === 'drop') {
-            dropped += 1;
-            lastDrop = outcome.reason;
-        }
-    }
+    const {kept, dropped, lastDrop, halted} = await sendAll(queue);
 
     // Keep what a capture queued while this drain ran.
     const remaining = await updateQueue((now) => [...kept, ...now.slice(queue.length)]);
     state.queueLength = remaining.length;
-    if (dropped > 0) {
-        lastError.value = `dropped ${dropped} queued capture(s) the backend can't accept; last: ${lastDrop}`;
-    }
+    const told = [
+        dropped > 0 ? `dropped ${dropped} queued capture(s) the backend can't accept; last: ${lastDrop}` : '',
+        halted ? `queue kept: ${halted}` : '',
+    ].filter(Boolean);
+    if (told.length > 0) lastError.value = told.join('; ');
 }
 
 async function updateSettings(partial: Partial<CubeSettings>): Promise<void> {

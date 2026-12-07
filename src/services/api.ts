@@ -65,11 +65,17 @@ export async function postIngest(backendUrl: string, payload: IngestPayload): Pr
     return (await response.json()) as IngestResult;
 }
 
-// A retry can fix a network failure, a missing bearer, a timeout, a throttle
-// and a server error. Any other refusal comes back the same on every retry.
-export function isRetryable(err: unknown): boolean {
-    if (!(err instanceof ReliquaryError) || err.status === undefined) return true;
-    return err.status === 408 || err.status === 429 || err.status >= 500;
+export type FailureKind = 'auth' | 'refused' | 'misdirected' | 'retry';
+
+// The backend refuses a payload it can never take with a 400 or a 422. A 403,
+// 404 or 405 is about where the request went, not about the payload. Any other
+// failure, a status not known here included, may pass on a retry.
+export function failureKind(err: unknown): FailureKind {
+    const status = err instanceof ReliquaryError ? err.status : undefined;
+    if (status === 401) return 'auth';
+    if (status === 400 || status === 422) return 'refused';
+    if (status === 403 || status === 404 || status === 405) return 'misdirected';
+    return 'retry';
 }
 
 /**

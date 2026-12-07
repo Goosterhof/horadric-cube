@@ -84,10 +84,12 @@ hotkey fires (Rust)
             │        not in the catalog → say what, do NOT send)
             └── postIngest(backendUrl, payload) → IngestResult
                     ├── 401 → mark unauthenticated, do NOT queue
-                    ├── other 4xx but 408/429 → show the backend's reason, do NOT queue
+                    ├── 400/422 → show the backend's reason, do NOT queue
+                    ├── 403/404/405 → say the backend refused the request or isn't
+                    │       at the URL, enqueuePayload
                     ├── 5xx on an aspect the catalog, read again, no longer holds
                     │       → say so, do NOT queue
-                    └── network/408/429/5xx → enqueuePayload, drain on next success
+                    └── anything else → enqueuePayload, drain on next success
 ```
 
 ### Key Patterns
@@ -117,11 +119,13 @@ hotkey fires (Rust)
 - **Offline queue with idempotent backend.** The Horadrim's ingest action
   hashes `(user_id, slot, affix_set)`; a queued payload retried after a
   network blip produces `unchanged` instead of duplicates. One drain runs at a
-  time, oldest first. Each queued payload is checked as a fresh one is; it is
-  dropped, and the user told, when the check or the backend refuses it, and it
-  stays queued without holding up the rest when a retry can fix the failure.
-  A 401 stops the drain. Every change to the queue goes through
-  `updateQueue`, which reads and writes it one change at a time.
+  time, oldest first. Each queued payload is checked as a fresh one is. It is
+  dropped, and the user told, when that check fails, when the backend refuses
+  it with a 400 or a 422, or when a server error names an aspect the catalog no
+  longer holds. A 401, 403, 404 or 405 stops the drain and keeps the rest. Any
+  other failure keeps the payload queued without holding up the rest. Every
+  change to the queue goes through `updateQueue`, which reads and writes it one
+  change at a time.
 - **Allowlisted HTTP scope.** The capability declares exactly which hosts
   the Cube may reach: `horadrim.zmuuzn.nl`, `auth.zmuuzn.nl`, and
   `localhost:8000` for backend dev. Extending the allowlist requires editing

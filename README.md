@@ -67,8 +67,8 @@ hotkey fires (Ctrl+Shift+H)
     │
     └─→ POST horadrim.zmuuzn.nl/api/ingest/tooltip
           ├─→ on success: tray flashes green, queue drains
-          └─→ on failure: tray flashes red; a payload a retry can fix is
-                queued, one the backend refuses is dropped with its reason
+          └─→ on failure: tray flashes red; a payload the backend refuses
+                (400, 422) is dropped with its reason, any other is queued
 ```
 
 ## Tech Stack

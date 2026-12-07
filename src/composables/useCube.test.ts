@@ -140,17 +140,29 @@ describe('a capture whose tooltip names no class', () => {
 });
 
 describe('a capture the backend refuses', () => {
-    it("is not queued, and shows the backend's reason", async () => {
-        postIngest.mockRejectedValueOnce(refusal(422, 'The slot field is required.'));
+    it.each([400, 422])("is not queued after a %i, and shows the backend's reason", async (status) => {
+        postIngest.mockRejectedValueOnce(refusal(status, 'The slot field is required.'));
         const cube = await cubeWith();
         const entry = await capture(cube, ITEM_TEXT);
 
         expect(enqueuePayload).not.toHaveBeenCalled();
-        expect(entry.error).toBe('ingest failed (422): The slot field is required. — not queued');
+        expect(entry.error).toBe(`ingest failed (${status}): The slot field is required. — not queued`);
         expect(cube.lastError.value).toBe(entry.error);
     });
 
-    it.each([408, 429, 500, 503])('is queued for a retry after a %i', async (status) => {
+    it.each([403, 404, 405])('is queued after a %i, and says where the request went', async (status) => {
+        postIngest.mockRejectedValueOnce(refusal(status, 'Not Found'));
+        const cube = await cubeWith();
+        const entry = await capture(cube, ITEM_TEXT);
+
+        expect(queue.items).toHaveLength(1);
+        expect(cube.state.authenticated).toBe(true);
+        expect(entry.error).toBe(
+            `ingest failed (${status}): Not Found — the backend refused the request or isn't at ${BACKEND}; queued`,
+        );
+    });
+
+    it.each([408, 409, 429, 500, 503])('is queued for a retry after a %i', async (status) => {
         postIngest.mockRejectedValueOnce(refusal(status));
         const cube = await cubeWith();
         await capture(cube, ITEM_TEXT);
@@ -208,6 +220,40 @@ describe('draining the queue', () => {
         expect(cube.lastError.value).toBe(
             "dropped 2 queued capture(s) the backend can't accept; last: ingest failed (422): The slot field is required.",
         );
+    });
+
+    it.each([400, 422])('drops a payload refused with a %i, and sends the one behind it', async (status) => {
+        queue.items = [item(801), item(802)];
+        postIngest.mockRejectedValueOnce(refusal(status, 'The slot field is required.'));
+        const cube = await cubeWith();
+        await cube.drainQueue();
+
+        expect(sentPowers()).toEqual([801, 802]);
+        expect(queue.items).toEqual([]);
+    });
+
+    it.each([403, 404, 405])('stops at a %i and keeps the rest, still authenticated', async (status) => {
+        queue.items = [item(801), item(802)];
+        postIngest.mockRejectedValueOnce(refusal(status, 'Not Found'));
+        const cube = await cubeWith();
+        await cube.drainQueue();
+
+        expect(sentPowers()).toEqual([801]);
+        expect(queue.items).toEqual([item(801), item(802)]);
+        expect(cube.state.authenticated).toBe(true);
+        expect(cube.lastError.value).toBe(
+            `queue kept: ingest failed (${status}): Not Found — the backend refused the request or isn't at ${BACKEND}`,
+        );
+    });
+
+    it('keeps a payload that got a 409, and sends the one behind it', async () => {
+        queue.items = [item(801), item(802)];
+        postIngest.mockRejectedValueOnce(refusal(409, 'Conflict'));
+        const cube = await cubeWith();
+        await cube.drainQueue();
+
+        expect(sentPowers()).toEqual([801, 802]);
+        expect(queue.items).toEqual([item(801)]);
     });
 
     it('stops at a 401 and keeps the rest', async () => {

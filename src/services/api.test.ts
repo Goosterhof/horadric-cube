@@ -2,8 +2,8 @@ import type {AspectCatalogEntry, DiabloClass, IngestPayload, ParsedTooltip} from
 
 import {
     buildIngestPayload,
+    failureKind,
     fetchAspectCatalog,
-    isRetryable,
     postIngest,
     ReliquaryError,
     resolveAspectId,
@@ -214,15 +214,23 @@ describe('a failed ingest', () => {
         await expect(postIngest(BACKEND, payload)).rejects.toThrow('ingest failed (422): The class field is required.');
     });
 
-    it.each([400, 403, 404, 413, 419, 422])('is not retried after a %i', (status) => {
-        expect(isRetryable(new ReliquaryError('refused', status))).toBe(false);
+    it.each([400, 422])('is a refusal of the payload after a %i', (status) => {
+        expect(failureKind(new ReliquaryError('refused', status))).toBe('refused');
     });
 
-    it.each([408, 429, 500, 502, 503])('is retried after a %i', (status) => {
-        expect(isRetryable(new ReliquaryError('failed', status))).toBe(true);
+    it.each([403, 404, 405])('is about where the request went after a %i', (status) => {
+        expect(failureKind(new ReliquaryError('refused', status))).toBe('misdirected');
+    });
+
+    it('is about the bearer after a 401', () => {
+        expect(failureKind(new ReliquaryError('unauthenticated', 401))).toBe('auth');
+    });
+
+    it.each([408, 409, 413, 418, 429, 500, 502, 503])('is retried after a %i', (status) => {
+        expect(failureKind(new ReliquaryError('failed', status))).toBe('retry');
     });
 
     it('is retried after a network failure', () => {
-        expect(isRetryable(new TypeError('fetch failed'))).toBe(true);
+        expect(failureKind(new TypeError('fetch failed'))).toBe('retry');
     });
 });
