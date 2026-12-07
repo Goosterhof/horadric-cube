@@ -67,7 +67,7 @@ fn capture_region_to_png(app: &AppHandle, region: ScreenRegion) -> CubeResult<Pa
             .ok_or_else(|| CubeError::Capture(format!("monitor index {i} out of range")))?,
         None => monitors
             .iter()
-            .find(|m| m.is_primary())
+            .find(|m| m.is_primary().unwrap_or(false))
             .or_else(|| monitors.first())
             .ok_or_else(|| CubeError::Capture("no primary monitor".into()))?,
     };
