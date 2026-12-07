@@ -67,8 +67,10 @@ hotkey fires (Ctrl+Shift+H)
     │
     └─→ POST horadrim.zmuuzn.nl/api/ingest/tooltip
           ├─→ on success: tray flashes green, queue drains
-          └─→ on failure: tray flashes red; a payload the backend refuses
-                (400, 422) is dropped with its reason, any other is queued
+          └─→ on failure: tray flashes red. A 400 or 422, or a server error
+                on an aspect the re-read catalog lacks, drops the payload with
+                its reason. A 401 marks the Cube unauthenticated and isn't
+                queued. Any other failure is queued
 ```
 
 ## Tech Stack

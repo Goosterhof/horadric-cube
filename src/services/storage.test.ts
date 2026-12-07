@@ -2,7 +2,7 @@ import type {IngestPayload} from '@/types/cube';
 
 import * as api from '@/services/api';
 import {enqueuePayload, loadQueue, saveQueue} from '@/services/storage';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const disk = vi.hoisted(() => ({
     values: new Map<string, string>(),
@@ -51,21 +51,75 @@ const item = (power: number): IngestPayload => ({
     affixes: [{name: 'Maximum Life', value: 450}],
 });
 
+const postIngest = vi.mocked(api.postIngest);
+const unavailable = new api.ReliquaryError('ingest failed (503): Service Unavailable', 503);
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function cubeWith(queue: IngestPayload[]) {
+    const {useCube} = await import('@/composables/useCube');
+    await saveQueue(queue);
+    return useCube();
+}
+
+beforeEach(() => {
+    disk.parked = null;
+    disk.parkNextQueueWrite = false;
+    postIngest.mockReset().mockResolvedValue({status: 'created', id: 1});
+});
+
 describe('the queue', () => {
     it('keeps a payload queued while a drain is between its read and its write', async () => {
-        const {useCube} = await import('@/composables/useCube');
-        const cube = useCube();
-        await saveQueue([item(801)]);
+        const cube = await cubeWith([item(801)]);
 
         disk.parkNextQueueWrite = true;
         const drain = cube.drainQueue();
         await vi.waitFor(() => expect(disk.parked).not.toBeNull());
         const queued = enqueuePayload(item(900));
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await nextTask();
         disk.parked?.();
         await Promise.all([drain, queued]);
 
         expect(api.postIngest).toHaveBeenCalledTimes(1);
         expect(await loadQueue()).toEqual([item(900)]);
+    });
+
+    it('stays empty when a drain starts while Empty is writing', async () => {
+        const cube = await cubeWith([item(801)]);
+        postIngest.mockRejectedValueOnce(unavailable);
+
+        disk.parkNextQueueWrite = true;
+        const emptied = cube.clearQueue();
+        await vi.waitFor(() => expect(disk.parked).not.toBeNull());
+        const drain = cube.drainQueue();
+        await nextTask();
+        disk.parked?.();
+        await Promise.all([emptied, drain]);
+
+        expect(await loadQueue()).toEqual([]);
+    });
+
+    it('stays empty when Empty lands while a drain is sending, and keeps a capture queued after it', async () => {
+        const cube = await cubeWith([item(801)]);
+        const sending: {fail?: (err: unknown) => void} = {};
+        postIngest.mockReturnValueOnce(
+            new Promise((_resolve, reject) => {
+                sending.fail = reject;
+            }),
+        );
+
+        const drain = cube.drainQueue();
+        await vi.waitFor(() => expect(postIngest).toHaveBeenCalledTimes(1));
+        let emptied = false;
+        const empty = cube.clearQueue().then(() => {
+            emptied = true;
+        });
+        await nextTask();
+        expect(emptied).toBe(true);
+        await enqueuePayload(item(900));
+        sending.fail?.(unavailable);
+        await Promise.all([drain, empty]);
+
+        expect(await loadQueue()).toEqual([item(900)]);
+        expect(cube.state.queueLength).toBe(1);
     });
 });

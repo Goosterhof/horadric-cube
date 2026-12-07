@@ -80,8 +80,8 @@ hotkey fires (Rust)
             ├── invoke("capture_and_ocr", { region }) → CaptureResult
             ├── parseTooltip(rawText) → ParsedTooltip
             ├── buildIngestPayload(parsed, catalog, class setting) → IngestPayload
-            │       (no class, a field the backend requires missing, or an aspect
-            │        not in the catalog → say what, do NOT send)
+            │       (no class, a field the backend requires missing, no catalog
+            │        loaded, or an aspect not in the catalog → say what, do NOT send)
             └── postIngest(backendUrl, payload) → IngestResult
                     ├── 401 → mark unauthenticated, do NOT queue
                     ├── 400/422 → show the backend's reason, do NOT queue
@@ -124,8 +124,9 @@ hotkey fires (Rust)
   it with a 400 or a 422, or when a server error names an aspect the catalog no
   longer holds. A 401, 403, 404 or 405 stops the drain and keeps the rest. Any
   other failure keeps the payload queued without holding up the rest. Every
-  change to the queue goes through `updateQueue`, which reads and writes it one
-  change at a time.
+  read and change of the queue runs one at a time (`snapshotQueue`,
+  `updateQueue`). Empty clears the queue at once, and a drain that was running
+  then doesn't write its result back.
 - **Allowlisted HTTP scope.** The capability declares exactly which hosts
   the Cube may reach: `horadrim.zmuuzn.nl`, `auth.zmuuzn.nl`, and
   `localhost:8000` for backend dev. Extending the allowlist requires editing
