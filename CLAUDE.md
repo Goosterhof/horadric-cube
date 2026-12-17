@@ -17,7 +17,8 @@ laboratory's first Tauri build — treated as a stretch skill.
 ## Tech Stack
 
 - **Core:** Tauri v2 (Rust 2021 edition, rust-version 1.77+)
-- **UI:** Vue 3 + TypeScript 5.6 + Vite 8 + UnoCSS (attributify)
+- **UI:** Vue 3 + TypeScript 7 (typescript-native-bridge) + Vite 8 + UnoCSS
+  (attributify)
 - **OCR:** Tesseract Windows binary delivered as a Tauri sidecar (not a Rust
   crate, not WASM)
 - **Capture:** the `xcap` Rust crate for region screenshots; `image` for
@@ -44,7 +45,7 @@ horadric-cube/
 │   │   ├── capture.rs ........ ScreenRegion → PNG → sidecar → text
 │   │   ├── sidecar.rs ........ tesseract subprocess invocation
 │   │   └── auth.rs ........... keyring entry for the Gatekeeper bearer
-│   ├── Cargo.toml ............ Pinned to tauri 2, plugins-2, keyring 3, xcap 0.9
+│   ├── Cargo.toml ............ Pinned to tauri 2, plugins-2, keyring 4, xcap 0.9
 │   ├── tauri.conf.json ....... productName, hidden window, sidecar entry
 │   ├── capabilities/default.json  Window + plugin permissions, allowlisted hosts
 │   └── sidecars/ ............. (Tesseract + eng.traineddata — added at build time, gitignored)
